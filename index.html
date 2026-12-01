@@ -933,6 +933,20 @@ button.ci-bt-abrir:active {
 input, select, textarea { transition: border-color 150ms, box-shadow 150ms; }
 input:focus, select:focus, textarea:focus { border-color: #00A05A; box-shadow: 0 0 0 3px rgba(0,160,90,.15); }
 
+/* ── O Papai Noel do fim de ano (01/12/2026) ──
+   ⚠️ AS ANIMAÇÕES MORAM NO CSS e o resto do boneco é montado em JS, porque `@keyframes` não
+   existe em `style` inline — declarar lá não faz nada, em silêncio. O `-1498px` é a largura
+   da tira inteira: 14 quadros de 107px. Mudar o número de quadros no JS sem mudar aqui faria
+   a animação parar no meio da tira. */
+@keyframes natalAnda  { from { background-position: 0 0 } to { background-position: -1498px 0 } }
+@keyframes natalEntra { from { transform: translateY(22px); opacity: 0 } to { transform: none; opacity: 1 } }
+/* ⚠️ QUEM PEDIU MENOS MOVIMENTO NÃO RECEBE O ACENO. `prefers-reduced-motion` é ajuste de
+   acessibilidade do sistema operacional, e animação em laço é justamente o que ele pede para
+   desligar — o boneco fica parado no primeiro quadro, e a mensagem continua lá. */
+@media (prefers-reduced-motion: reduce) {
+  #natalNoel { animation: none !important; }
+}
+
 /* ── Modais: entrada com fade + slide ── */
 @keyframes moFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mcSlideUp { from { transform: translateY(12px); } to { transform: translateY(0); } }
@@ -3027,7 +3041,116 @@ function iniciarApp() {
     prepRestrito() ? irPreparacao() : irDash()
     if(!prepRestrito()) carregarContadores()
     prepIniciar()
+    // ⚠️ AQUI, E NÃO EM `irDash`: o `iniciarApp` roda UMA vez por sessão, enquanto `irDash`
+    // roda a cada volta ao Dashboard — ligado lá, o ciclo de 20 minutos reiniciaria a cada
+    // visita e nasceria um `setInterval` novo por clique.
+    natalIniciar()
   })
+}
+
+// ══════════════════════════════════════
+//  O PAPAI NOEL DO FIM DE ANO  (01/12/2026, pedido do Richard)
+// ══════════════════════════════════════
+// Ele aparece no canto de QUALQUER tela, a cada 20 minutos, com a faixa de boas-festas, e
+// some sozinho depois de 12 segundos.
+//
+// ⚠️ ELE VIVE NO `document.body`, E NUNCA DENTRO DO `#BODY`. A tela inteira é trocada por
+// `document.getElementById('BODY').innerHTML = ...` a cada navegação: posto lá dentro, ele
+// sumiria no primeiro clique de menu e só voltaria no Dashboard. É por isso que o elemento é
+// criado uma vez e anexado ao corpo da página.
+//
+// ⚠️ O SPRITE SAIU DO VÍDEO QUE O RICHARD MANDOU — 3840x2160, 21,8 s e 46,7 MB. Não há ffmpeg
+// na máquina, então os quadros foram extraídos pelo próprio navegador: canvas, remoção do
+// fundo verde (chroma key) e montagem de uma tira de 14 quadros, que o CSS anima com
+// `steps(14)`. Em WebP, a tira ficou em 89 KB — o vídeo inteiro não entraria numa página
+// servida pelo GitHub Pages.
+//
+// ⚠️ `steps(14)` E NÃO TRANSIÇÃO SUAVE: `steps` troca o quadro de uma vez. Sem ele a tira
+// desliza e dois meio-quadros aparecem juntos.
+const NATAL_ATE   = '2026-12-27'   // último dia em que ele aparece — ordem do Richard
+const NATAL_CADA  = 20 * 60 * 1000 // a cada 20 minutos
+const NATAL_DURA  = 12000          // 12 segundos na tela
+const NATAL_QUADROS = 14
+const NATAL_LARG  = 107            // largura de um quadro, em px
+
+let _natalTimer = null
+let _natalSome  = null
+
+/** Hoje ainda está no período? — compara só a data local, sem fuso. */
+function natalNoPeriodo() {
+  const d = new Date()
+  const hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    + `-${String(d.getDate()).padStart(2, '0')}`
+  // ⚠️ A JANELA TEM OS DOIS LADOS. Só o fim deixaria o boneco aparecer em janeiro de 2027,
+  // quando a data voltasse a ser menor que 27/12 de outro ano — e em todo dezembro seguinte.
+  return hoje >= '2026-12-01' && hoje <= NATAL_ATE
+}
+
+function natalFechar() {
+  if(_natalSome) { clearTimeout(_natalSome); _natalSome = null }
+  for(const id of ['natalNoel', 'natalFaixa']) {
+    const el = document.getElementById(id)
+    if(el) { el.style.opacity = '0'; setTimeout(() => el.remove(), 400) }
+  }
+}
+
+function natalMostrar() {
+  if(!natalNoPeriodo()) { natalParar(); return }
+  // ⚠️ NÃO EMPILHA. Sem esta guarda, uma aba aberta por horas acumularia um boneco por ciclo.
+  if(document.getElementById('natalNoel')) return
+  // ⚠️ E NÃO APARECE NA TELA DE LOGIN nem na de preparação: a primeira é de quem ainda não
+  // entrou, a segunda existe para dizer que agora não é hora de mexer no sistema.
+  if(!U || !U.id || (typeof prepRestrito === 'function' && prepRestrito())) return
+
+  const noel = document.createElement('div')
+  noel.id = 'natalNoel'
+  noel.setAttribute('role', 'img')
+  noel.setAttribute('aria-label', 'Papai Noel acenando')
+  // ⚠️ `pointer-events:none` NO BONECO: ele fica por cima da tela e, sem isso, roubaria o
+  // clique de qualquer botão que estivesse embaixo dele.
+  noel.style.cssText = `position:fixed;right:14px;bottom:62px;width:${NATAL_LARG}px;height:120px;`
+    + `z-index:9000;pointer-events:none;transition:opacity .4s;`
+    + `background:url('assets/natal/noel.webp') no-repeat;`
+    + `background-size:${NATAL_LARG * NATAL_QUADROS}px 120px;`
+    + `animation:natalAnda 1.4s steps(${NATAL_QUADROS}) infinite, natalEntra .5s ease-out;`
+    + `filter:drop-shadow(0 4px 10px rgba(0,0,0,.22));`
+
+  const faixa = document.createElement('div')
+  faixa.id = 'natalFaixa'
+  faixa.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9001;max-width:340px;'
+    + 'background:linear-gradient(135deg,#0F6E56 0%,#1D9E75 100%);color:#fff;border-radius:10px;'
+    + 'padding:9px 34px 9px 14px;box-shadow:0 4px 16px rgba(0,0,0,.22);transition:opacity .4s;'
+    + 'animation:natalEntra .5s ease-out;font-family:Barlow,sans-serif;'
+  faixa.innerHTML = `
+    <button onclick="natalFechar()" title="Fechar" aria-label="Fechar"
+      style="position:absolute;top:7px;right:8px;width:19px;height:19px;border:0;padding:0;
+             background:rgba(255,255,255,.18);color:#fff;border-radius:50%;cursor:pointer;
+             font-size:10px;line-height:1;font-family:inherit;">✕</button>
+    <div style="font-size:12.5px;font-weight:700;letter-spacing:.2px;">
+      O SIGPC-GT deseja a todos um Feliz Natal e um próspero 2027!</div>
+    <div style="font-size:11px;opacity:.93;margin-top:1px;line-height:1.4;">
+      Boas festas a todo o GT de Prestação de Contas.</div>`
+
+  document.body.appendChild(noel)
+  document.body.appendChild(faixa)
+  _natalSome = setTimeout(natalFechar, NATAL_DURA)
+}
+
+function natalParar() {
+  if(_natalTimer) { clearInterval(_natalTimer); _natalTimer = null }
+  natalFechar()
+}
+
+/**
+ * Liga o ciclo. Chamado uma vez, no `iniciarApp`.
+ *
+ * ⚠️ A PRIMEIRA APARIÇÃO TEM ATRASO. Mostrar no mesmo instante do login poria o boneco por
+ * cima de uma tela que ainda está montando, e quem entra quer ver o trabalho primeiro.
+ */
+function natalIniciar() {
+  if(_natalTimer || !natalNoPeriodo()) return
+  setTimeout(natalMostrar, 8000)
+  _natalTimer = setInterval(natalMostrar, NATAL_CADA)
 }
 
 function sair() {
@@ -3044,6 +3167,10 @@ function sair() {
     }).catch(() => {})
   }
   verComoSair(true)
+  // ⚠️ O CICLO DO NATAL PARA NO LOGOUT, e isto não é zelo excessivo: `natalMostrar` é um
+  // `setInterval` que sobrevive à troca de tela: sem parar aqui, o boneco apareceria por cima
+  // da tela de LOGIN vinte minutos depois de alguém sair.
+  natalParar()
   localStorage.removeItem(SESSAO_KEY)
   U = null; PAG = 0
   document.getElementById('sPainel').classList.remove('ativa')
