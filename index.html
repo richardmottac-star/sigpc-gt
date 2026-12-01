@@ -4024,12 +4024,82 @@ document.addEventListener('visibilitychange', () => {
 // mesma coisa — senão a pessoa acha que medem coisas diferentes.
 //
 // ⚠️ O TOTAL É O ÚLTIMO. Ver o comentário no `irDash`.
+// ⚠️ O RÓTULO DIZ "NO SISTEMA" DESDE 01/12/2026, e a palavra não é enfeite.
+//
+// Ele dizia só "PCs baixadas", e no dia 01/12 isso custou caro: a coordenação leu 5.738 no
+// cartão, comparou com as 5.429 do relatório que havia acabado de enviar à Controladoria e
+// concluiu que um dos dois estava errado. Nenhum estava — eles respondem perguntas
+// diferentes, e nada na tela dizia qual era qual.
+//
+// ⚠️ O CARTÃO CONTA `status = 'baixada'` CRU: tudo que está baixado no acervo, hoje. O
+// relatório da CGE conta produtividade, que é outra coisa — e a diferença daquele dia foi
+// 10 sem parecer + 153 pré-GT + 6 na engenharia + 101 descontadas pelo SIGEF + 40 baixadas
+// depois da data de corte.
+//
+// ⚠️ INFORMAR O NÚMERO DO CARTÃO À CGE É O ERRO QUE JÁ ACONTECEU: foi assim que a FCEE
+// informou 2.250 baixas no 4º trimestre e a Controladoria apurou 1.506, o que gerou a
+// Informação CGE nº 275/2026 e a retificação. O rótulo e a nota abaixo existem para que a
+// leitura errada não se repita.
 const DASH_CARDS = [
-  { chave: 'baixadas', rotulo: 'PCs baixadas',  bg: '#3B6D11', fg: '#C0DD97' },
+  { chave: 'baixadas', rotulo: 'Baixadas no sistema', bg: '#3B6D11', fg: '#C0DD97' },
   { chave: 'analise',  rotulo: 'Em análise',    bg: '#185FA5', fg: '#B5D4F4' },
   { chave: 'livres',   rotulo: 'Livres',        bg: '#5F5E5A', fg: '#D3D1C7' },
   { chave: 'total',    rotulo: 'Total de PCs',  bg: '#0F6E56', fg: '#9FE1CB' },
 ]
+
+// A nota do "Fonte" dos cartões — uma linha por cartão, na MESMA ordem de `DASH_CARDS`.
+//
+// ⚠️ MORA COLADA NA LISTA ACIMA pela mesma razão do `DASH_CI_FONTE`: as duas têm de andar
+// juntas, e é a distância entre elas que deixa a segunda ficar velha.
+const DASH_CARDS_FONTE = [
+  'tudo que está baixado no acervo neste momento, contado por <code>status = baixada</code>. '
+    + '<b>Não é o número que vai à Controladoria</b> — ver a explicação abaixo.',
+  'prestações assumidas e em trabalho, incluindo as que estão em diligência ou reanálise.',
+  'prestações sem analista, disponíveis no Estoque de TRs para serem assumidas.',
+  'todas as prestações do acervo do Grupo, baixadas ou não, excluídas as invalidadas.',
+]
+
+// ⚠️ ESTE TEXTO É O MOTIVO DE TUDO ISTO EXISTIR. Ele explica, em português, por que o cartão
+// e o relatório da CGE nunca vão bater — e por que isso está certo.
+const DASH_FONTE_PRODUTIVIDADE = `
+<div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--borda-suave);">
+  <div style="font-weight:800;color:var(--te);margin-bottom:4px;">
+    Por que este número é maior que o do relatório da CGE</div>
+  <p style="margin:0 0 6px;">O cartão responde <b>“quanto está baixado no sistema hoje”</b>. O
+  relatório responde <b>“quanto conta como produtividade do Grupo no período”</b>, pelo critério
+  que a própria Controladoria fixou na Informação CGE nº 275/2026. Do total do cartão, o
+  relatório <b>não conta</b>:</p>
+  <ul style="margin:0 0 6px 16px;padding:0;">
+    <li><b>baixadas sem parecer registrado</b> — a baixa existe, mas não há parecer que a
+        sustente, então ela não é análise concluída;</li>
+    <li><b>baixas anteriores a 12/08/2025</b> — o trabalho foi feito antes de o Grupo existir
+        (Portaria FCEE nº 227), e não é produtividade de ninguém daqui;</li>
+    <li><b>prestações na engenharia</b> — estão fora do fluxo de análise;</li>
+    <li><b>as descontadas pela conferência com o SIGEF</b> — onde o extrato daquele sistema não
+        confirma a baixa, ela sai da contagem;</li>
+    <li><b>as baixadas depois da data de corte</b> do relatório — entram no relatório seguinte.</li>
+  </ul>
+  <p style="margin:0;"><b>Informar à CGE o número do cartão é o erro que já aconteceu:</b> foi
+  assim que se informou 2.250 baixas no 4º trimestre e a Controladoria apurou 1.506 — origem da
+  Informação CGE nº 275/2026 e da retificação. O número oficial de cada período sai em
+  <b>Relatórios → Relatório CGE</b>, com a data de corte declarada no próprio documento.</p>
+</div>`
+
+/**
+ * Abre e fecha o "Fonte" dos cartões.
+ *
+ * ⚠️ MESMO DESENHO DO `dashCiFonte`, inclusive o estado no próprio botão (`data-aberto`) e
+ * nunca em armazenamento: é estado de uma visita à tela, não preferência da pessoa.
+ */
+function dashCardsFonte(btn) {
+  const abrir = btn.dataset.aberto !== '1'
+  btn.dataset.aberto = abrir ? '1' : '0'
+  const bloco = document.getElementById('dashCardsFonteBloco')
+  if(bloco) bloco.hidden = !abrir
+  btn.style.background  = abrir ? 'var(--vbg)' : 'transparent'
+  btn.style.borderColor = abrir ? 'var(--v)'   : 'var(--borda-suave)'
+  btn.style.color       = abrir ? 'var(--v)'   : 'var(--texto-secundario)'
+}
 
 // ⚠️ NÃO ZERA NUNCA. `null` quer dizer "ainda não sei", e é o que faz o shimmer aparecer no
 // lugar do número. Zero é uma AFIRMAÇÃO — dizer "0 PCs baixadas" porque a rede caiu é mentir
@@ -4156,6 +4226,24 @@ function irDash() {
           "quantas eu baixei" é o que muda de manhã para a tarde; "quantas existem" é o pano
           de fundo. Posto em primeiro, era o número que o olho pegava. */''}
     <div class="cards4" id="dashCards"></div>
+    ${/* ⚠️ O "FONTE" DOS CARTÕES — 01/12/2026. Ver o bloco de comentários em `DASH_CARDS`: o
+          cartão "Baixadas no sistema" e o relatório da CGE medem coisas diferentes, e até aqui
+          nada na tela dizia isso. O botão fica discreto porque é consulta, não ação — mas o
+          texto que ele abre é o que impede a leitura errada de chegar à Controladoria. */''}
+    <div style="margin:-6px 2px 14px;">
+      <button id="dashCardsFonteBtn" data-aberto="0" onclick="dashCardsFonte(this)"
+        title="De onde sai cada número"
+        style="background:transparent;border:1px solid var(--borda-suave);color:var(--texto-secundario);
+               border-radius:7px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;
+               font-family:Barlow,sans-serif;">Fonte dos números</button>
+      <div id="dashCardsFonteBloco" hidden
+        style="background:#fff;border:1px solid var(--borda-suave);border-radius:9px;
+               padding:11px 14px;margin-top:7px;font-size:11.5px;line-height:1.6;color:var(--ct);">
+        ${DASH_CARDS.map((c, i) => `<div style="margin-bottom:3px;">
+          <b style="color:${c.bg};">${c.rotulo}</b> — ${DASH_CARDS_FONTE[i]}</div>`).join('')}
+        ${DASH_FONTE_PRODUTIVIDADE}
+      </div>
+    </div>
     ${/* ⚠️ OS DOIS BOTÕES RÁPIDOS SAÍRAM (18/08/2026). "Estoque de TRs" e "Sua produtividade"
           repetiam, em letra grande, dois itens que a barra lateral já oferece — ocupavam a
           dobra com atalhos, não com informação. O espaço virou os dois blocos abaixo, que
@@ -4244,7 +4332,7 @@ function irDash() {
             </div>
             <div class="mn-pa">
               <div class="mn-pt"><span class="mn-pn">4</span>O Dashboard mostra os números do setorial e o que precisa de você.</div>
-              <p class="mn-px">Os cartões trazem as PCs baixadas, em análise, livres e o total. &quot;Precisa de você&quot; aponta o que falta fazer — por exemplo, PCs baixadas que ainda não foram ao Controle Interno. O anel mostra onde estão as suas PCs no C.I.; o botão Fonte explica de onde sai cada número.</p>
+              <p class="mn-px">Os cartões trazem as prestações baixadas no sistema, em análise, livres e o total. &quot;Baixadas no sistema&quot; é tudo que está baixado hoje — <b>não é o número que vai à Controladoria</b>, que sai em Relatórios e segue outro critério; clique em &quot;Fonte dos números&quot; para entender a diferença. &quot;Precisa de você&quot; aponta o que falta fazer — por exemplo, prestações baixadas que ainda não foram ao Controle Interno. O anel mostra onde estão as suas PCs no C.I.</p>
               <a class="mn-lk" href="assets/manual/passo_04.png" target="_blank" rel="noopener" title="Abrir a imagem em tamanho real">
                 <img class="mn-im" src="assets/manual/passo_04.png" loading="lazy" alt="O Dashboard mostra os números do setorial e o que precisa de você."></a>
             </div>
